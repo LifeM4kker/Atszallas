@@ -1,1 +1,760 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0066b3" />
+  <meta name="description" content="Átszállás – saját budapesti közösségi közlekedési útvonaltervező és viszonylatbejáró." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>Átszállás — BKK Viszonylatbejáró</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --bkk-blue: #0066b3;
+      --bkk-cyan: #009fe3;
+      --bkk-magenta: #e6007e;
+      --amber: #d97706;
+      --green: #16a34a;
+      --rose: #dc2626;
+    }
 
+    body.dark {
+      --bg: #020617;
+      --surface: #0f172a;
+      --surface-2: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #1e293b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: 84px;
+    }
+
+    .app-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: var(--bkk-blue);
+      color: #ffffff;
+      padding: 12px 16px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-name {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .header-tabs {
+      display: none;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    @media (min-width: 768px) {
+      .header-tabs {
+        display: flex;
+      }
+      body {
+        padding-bottom: 32px;
+      }
+      .mobile-nav {
+        display: none;
+      }
+    }
+
+    .tab-btn {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: #ffffff;
+      color: var(--bkk-blue);
+    }
+
+    .theme-btn {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toast {
+      margin: 12px 14px 0;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid #93c5fd;
+      background: #eff6ff;
+      color: #1e3a8a;
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .toast.show {
+      display: flex;
+    }
+
+    .toast.warn {
+      background: #fffbeb;
+      border-color: #fcd34d;
+      color: #78350f;
+    }
+
+    .toast.success {
+      background: #ecfdf5;
+      border-color: #6ee7b7;
+      color: #065f46;
+    }
+
+    main {
+      padding: 14px;
+    }
+
+    .view-panel {
+      display: none;
+    }
+
+    .view-panel.active {
+      display: block;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 1.08rem;
+    }
+
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 0.96rem;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.84rem;
+      margin: 0;
+    }
+
+    .status-line {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+
+    .status-line.ok {
+      background: #ecfdf5;
+      color: #065f46;
+    }
+
+    .status-line.err {
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    body.dark .status-line.ok {
+      background: rgba(22, 163, 74, 0.16);
+      color: #86efac;
+    }
+
+    body.dark .status-line.err {
+      background: rgba(220, 38, 38, 0.18);
+      color: #fca5a5;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 12px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--bkk-blue), var(--bkk-cyan), var(--green));
+      transition: width 0.25s ease;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      align-items: center;
+    }
+
+    button, .file-btn, a.maps-link {
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 700;
+      border-radius: 10px;
+      padding: 9px 13px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+
+    button.primary {
+      background: var(--bkk-blue);
+      border-color: var(--bkk-blue);
+      color: #ffffff;
+    }
+
+    button.success {
+      background: var(--green);
+      border-color: var(--green);
+      color: #ffffff;
+    }
+
+    button.danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: var(--rose);
+    }
+
+    button.active-mode {
+      background: var(--bkk-magenta);
+      border-color: var(--bkk-magenta);
+      color: #ffffff;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .grid-4 {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    select,
+    textarea {
+      font: inherit;
+      font-size: 0.88rem;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      width: 100%;
+    }
+
+    .file-slot {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 12px;
+      padding: 12px;
+    }
+
+    .file-slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .route-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+
+    .route-card.done {
+      border-color: #86efac;
+    }
+
+    .route-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .route-head input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--green);
+      cursor: pointer;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .code-badge {
+      background: var(--bkk-blue);
+      color: #ffffff;
+      font-weight: 800;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 0.92rem;
+      flex-shrink: 0;
+    }
+
+    .code-badge.TRAM { background: #d97706; }
+    .code-badge.TROLLEY { background: #db2777; }
+    .code-badge.METRO { background: #1d4ed8; }
+
+    .route-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    .route-title.done {
+      text-decoration: line-through;
+      opacity: 0.72;
+    }
+
+    .route-meta-row {
+      display: grid;
+      grid-template-columns: 160px 1fr;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 600px) {
+      .route-meta-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .stat-num {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--bkk-blue);
+      margin-top: 2px;
+    }
+
+    body.dark .stat-num {
+      color: var(--bkk-cyan);
+    }
+
+    .step-walk {
+      margin: 8px 0 6px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #78350f;
+      font-size: 0.8rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .step-ride {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .step-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tag-chip {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(0, 102, 179, 0.12);
+      color: var(--bkk-blue);
+      margin-left: 6px;
+    }
+
+    .tag-chip.reverse {
+      background: rgba(217, 119, 6, 0.16);
+      color: #b45309;
+    }
+
+    .tag-chip.gtfs {
+      background: rgba(22, 163, 74, 0.15);
+      color: #15803d;
+    }
+
+    body.dark .tag-chip {
+      background: rgba(0, 159, 227, 0.18);
+      color: var(--bkk-cyan);
+    }
+
+    .map-workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 900px) {
+      .map-workspace {
+        grid-template-columns: 1.45fr 1fr;
+        align-items: start;
+      }
+    }
+
+    #real-map {
+      width: 100%;
+      height: 470px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #e2e8f0;
+      z-index: 1;
+    }
+
+    .leaflet-div-icon.custom-pin {
+      background: transparent;
+      border: none;
+    }
+
+    .pin-bubble {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .map-step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 11px;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .swatch-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      display: inline-block;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+      flex-shrink: 0;
+    }
+
+    .mobile-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1000;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 6px 8px;
+    }
+
+    .mobile-nav-grid {
+      max-width: 520px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .mob-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 4px;
+      border-radius: 10px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      cursor: pointer;
+    }
+
+    .mob-btn.active {
+      background: rgba(0, 102, 179, 0.12);
+      color: var(--bkk-blue);
+    }
+
+    body.dark .mob-btn.active {
+      background: rgba(0, 159, 227, 0.16);
+      color: var(--bkk-cyan);
+    }
+
+    pre.code-out {
+      background: #020617;
+      color: #e2e8f0;
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 0.76rem;
+      max-height: 200px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <div class="header-top">
+        <h1 class="brand-name">Átszállás</h1>
+        <div style="display:flex;align-items:center;gap:8px;"><button type="button" class="theme-btn" id="btn-install" hidden>Telepítés</button><button type="button" class="theme-btn" id="btn-theme">Téma</button></div>
+      </div>
+      <nav class="header-tabs" aria-label="Fő navigáció">
+        <button type="button" class="tab-btn active" data-tab="planner">Útvonaltervező</button>
+        <button type="button" class="tab-btn" data-tab="map">Térkép</button>
+        <button type="button" class="tab-btn" data-tab="routes">Viszonylatok</button>
+        <button type="button" class="tab-btn" data-tab="data">Adatok</button>
+      </nav>
+    </header>
+
+    <div class="toast" id="toast-box">
+      <span id="toast-msg"></span>
+      <button type="button" id="toast-close">OK</button>
+    </div>
+
+    <main>
+      <!-- 1. ÚTVONALTERVEZŐ -->
+      <section id="view-planner" class="view-panel active">
+        <div class="card">
+          <h2>Útvonaltervező</h2>
+          <p class="muted">
+            Válassz célt: a <strong>Leggyorsabb útvonal</strong> a lehető legrövidebb eljutást keresi, a <strong>Teljes vonalak gyűjtése</strong> pedig a megadott időkeretbe minél több viszonylat teljes végigutazását próbálja beilleszteni. A régi, részszakaszos kitérő mód is megmaradt.
+          </p>
+
+          <div class="btn-row">
+            <button type="button" class="primary" id="btn-gen-plan">Generálás</button>
+            <button type="button" class="danger" id="btn-reset-planner">Reset</button>
+            <button type="button" id="btn-swap-od">Indulás ↔ Érkezés</button>
+            <button type="button" class="success" id="btn-check-plan">Javasoltak kipipálása</button>
+            <a class="maps-link" id="btn-plan-gmaps" href="https://www.google.com/maps" target="_blank" rel="noopener">Google Maps ↗</a>
+          </div>
+
+          <div class="grid-2" style="margin-top:12px;">
+            <label class="field">
+              Indulási pont (alap: KÖKI)
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="plan-origin" value="KÖKI" list="stop-datalist" placeholder="pl. KÖKI, MÁVAG-kolónia, Élessarok..." />
+                <button type="button" id="btn-pick-origin">Térképen</button>
+              </div>
+            </label>
+            <label class="field">
+              Érkezési pont (alap: MÁVAG-kolónia)
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="plan-dest" value="MÁVAG-kolónia" list="stop-datalist" placeholder="pl. MÁVAG-kolónia, KÖKI, Határ út..." />
+                <button type="button" id="btn-pick-dest">Térképen</button>
+              </div>
+            </label>
+          </div>
+
+          <datalist id="stop-datalist"></datalist>
+
+          <div class="grid-2" style="margin-top:10px;">
+            <label class="field">
+              Rendelkezésre álló időkeret (perc)
+              <input type="number" id="plan-minutes" min="10" max="720" step="5" value="120" />
+            </label>
+            <label class="field">
+              Max. gyalogos átsétálási idő: <strong id="walk-label">15 perc (~1125 m)</strong>
+              <input type="range" id="plan-walk" min="0" max="15" step="1" value="15" />
+            </label>
+          </div>
+
+          <div class="grid-2" style="margin-top:10px;">
+            <label class="field">
+              Tervezési mód
+              <select id="plan-mode">
+                <option value="direct_fast" selected>Leggyorsabb útvonal (csak eljutás a célig)</option>
+                <option value="full_lines">Teljes vonalak gyűjtése (minél több teljes viszonylat az időkeretben)</option>
+                <option value="detour_return">Szabad kitérő + visszatérés (részszakaszokkal)</option>
+              </select>
+            </label>
+            <div style="display:flex; align-items:flex-end;">
+              <button type="button" id="btn-open-plan-map" style="width:100%;">Megjelenítés a Térképen</button>
+            </div>
+          </div>
+
+          <p class="muted" id="plan-coord-info" style="margin-top:8px;"></p>
+          <div class="status-line" id="plan-status" role="status" aria-live="polite">Készen áll. Nyomd meg a Generálás gombot az útvonal kiszámításához.</div>
+          <div class="status-line" id="plan-lazy-status">GTFS-adatok: készenlétben.</div>
+        </div>
+
+        <div class="card">
+          <div class="grid-4" id="plan-stats"></div>
+          <div id="plan-steps" style="margin-top:12px;"></div>
+        </div>
+      </section>
+
+      <!-- 2. TÉRKÉP -->
+      <section id="view-map" class="view-panel">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+              <h2>Térkép</h2>
+              <p class="muted">Rakj fel manuálisan 1–10 vonalat (kifagyás nélkül, szeletelt <code>shapes.txt</code> támogatással), jelölj ki S/C pontokat, vagy mérj sétaidőt.</p>
+            </div>
+            <button type="button" class="danger" id="btn-reset-map">Reset</button>
+          </div>
+
+          <div class="btn-row">
+            <button type="button" id="btn-click-origin">Pont kijelölés: Indulás (S)</button>
+            <button type="button" id="btn-click-dest">Pont kijelölés: Érkezés (C)</button>
+            <button type="button" id="btn-click-measure">Távolság &amp; sétaidő mérés</button>
+            <button type="button" id="btn-map-fit">Középre igazítás</button>
+          </div>
+          <div class="status-line" id="map-click-status">Kattintási mód: alapértelmezett.</div>
+
+          <div class="map-workspace" style="margin-top:12px;">
+            <div>
+              <div id="real-map"></div>
+              <p class="muted" id="map-fallback-note" style="margin-top:6px;"></p>
+            </div>
+
+            <div class="file-slot">
+              <h3>Manuális vonalpakoló (<span id="manual-count-badge">0</span> / 10 vonal)</h3>
+              <p class="muted" style="margin-bottom:8px;">Válassz viszonylatot: ha a <code>shapes.txt</code> be van tallózva, automatikusan csak ennek az egy vonalnak a geometriáját húzza be!</p>
+
+              <label class="field">
+                Viszonylat keresése és kiválasztása
+                <input type="text" id="manual-route-input" list="manual-routes-datalist" placeholder="pl. M3, 151, 85, 85E, 3, 62, 217E, 99..." />
+                <datalist id="manual-routes-datalist"></datalist>
+              </label>
+
+              <div class="btn-row">
+                <button type="button" class="primary" id="btn-manual-add">Rárakás (+)</button>
+              
